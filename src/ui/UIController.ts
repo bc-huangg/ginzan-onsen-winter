@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { QUALITY_PRESETS, type QualityTier } from '../config/qualityPresets';
+import { detectIsTouchDevice, QUALITY_PRESETS, type QualityTier } from '../config/qualityPresets';
 import { type LightingPresetId } from '../config/lightingPresets';
 import { CULTURAL_HOTSPOTS, type CulturalHotspot } from '../config/hotspots';
 import { getInitialLocale, LOCALE_BUNDLES, type UiLocale } from '../config/i18n';
@@ -25,6 +25,8 @@ export interface UIHooks {
   onPhotoStateChange: (patch: Partial<PhotoModeState>) => void;
   onCapturePhoto: () => Promise<void>;
   onToggleUiHidden: (hidden: boolean) => void;
+  onVirtualMove: (forward: number, right: number) => void;
+  onVirtualVertical: (up: number) => void;
 }
 
 /**
@@ -34,6 +36,7 @@ export class UIController {
   private readonly hooks: UIHooks;
   private readonly viewpoints: SceneManifestViewpoint[];
   private uiHidden = false;
+  private isTouchDevice = false;
   private hotspotsVisible = false;
   private perfVisible = false;
   private locale: UiLocale = 'ja';
@@ -47,14 +50,19 @@ export class UIController {
   private focusReticleTimer: number | null = null;
   private openingTimer: number | null = null;
   private openingHideTimer: number | null = null;
+  private joystickPointerId: number | null = null;
   private readonly projVec = new THREE.Vector3();
 
   constructor(hooks: UIHooks, viewpoints: SceneManifestViewpoint[]) {
     this.hooks = hooks;
     this.viewpoints = viewpoints;
+    this.isTouchDevice = detectIsTouchDevice();
+    document.body.classList.toggle('is-touch-device', this.isTouchDevice);
+    document.body.dataset.mode = 'explore';
     this.locale = getInitialLocale();
     this.buildHotspotPins();
     this.bindControls();
+    this.bindTouchMovePad();
     this.applyLocale(this.locale);
     this.scheduleHintFade();
   }
@@ -104,6 +112,13 @@ export class UIController {
     this.setTourReadout(this.lastTourState.index, this.lastTourState.total, this.lastTourState.paused);
     this.populateViewpoints();
     this.refreshHotspotLocale();
+
+    if (this.isTouchDevice) {
+      const hintSpan = document.querySelector('#hint-toast span');
+      if (hintSpan) hintSpan.textContent = b.touchHint;
+      const photoNote = document.querySelector('#panel-photo > .micro-note');
+      if (photoNote) photoNote.textContent = b.touchPhotoNote;
+    }
   }
 
   private el<T extends HTMLElement>(id: string): T {
@@ -219,13 +234,26 @@ export class UIController {
       btn.setAttribute('aria-pressed', String(active));
     }
 
+    document.body.dataset.mode = mode;
     this.el('tour-bar').hidden = mode !== 'tour';
     this.el('panel-photo').hidden = mode !== 'photo';
     this.el('photo-frame-overlay').hidden = mode !== 'photo';
+    this.el('photo-elev-controls').hidden = !this.isTouchDevice || mode !== 'photo';
+
+    this.hooks.onVirtualMove(0, 0);
+    this.hooks.onVirtualVertical(0);
 
     if (mode === 'photo') {
       this.closeAllStandardDrawers();
     }
+  }
+
+  public setTouchDeviceOverride(isTouch: boolean): void {
+    this.isTouchDevice = isTouch;
+    document.body.classList.toggle('is-touch-device', isTouch);
+    this.applyLocale(this.locale);
+    const mode = (document.body.dataset.mode as 'explore' | 'tour' | 'photo') || 'explore';
+    this.el('photo-elev-controls').hidden = !this.isTouchDevice || mode !== 'photo';
   }
 
   public setTourReadout(index: number, total: number, paused: boolean): void {
@@ -679,5 +707,79 @@ export class UIController {
     this.el('btn-photo-shutter').addEventListener('click', () => {
       void this.hooks.onCapturePhoto();
     });
+  }
+
+  private bindTouchMovePad(): void {
+    const joy = this.el('touch-joystick');
+    const knob = this.el('touch-joystick-knob');
+
+    const updateStick = (clientX: number, clientY: number) => {
+      const rect = joy.getBoundingClientRect();
+      const maxR = Math.max(20, rect.width * 0.38);
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      knob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+
+      const nx = dx / maxR;
+      const ny = -dy / maxR; // screen up -> positive forward
+      if (Math.hypot(nx, ny) < 0.08) {
+        this.hooks.onVirtualMove(0, 0);
+      } else {
+        this.hooks.onVirtualMove(ny, nx);
+      }
+    };
+
+    const resetStick = () => {
+      this.joystickPointerId = null;
+      knob.style.transform = 'translate(0px, 0px)';
+      joy.classList.remove('is-engaged');
+      this.hooks.onVirtualMove(0, 0);
+    };
+
+    joy.addEventListener('pointerdown', (e: PointerEvent) => {
+      e.stopPropagation();
+      e.preventDefault();
+      this.joystickPointerId = e.pointerId;
+      joy.setPointerCapture?.(e.pointerId);
+      joy.classList.add('is-engaged');
+      updateStick(e.clientX, e.clientY);
+    });
+    joy.addEventListener('pointermove', (e: PointerEvent) => {
+      if (this.joystickPointerId !== e.pointerId) return;
+      e.stopPropagation();
+      e.preventDefault();
+      updateStick(e.clientX, e.clientY);
+    });
+    joy.addEventListener('pointerup', (e: PointerEvent) => {
+      if (this.joystickPointerId !== e.pointerId) return;
+      e.stopPropagation();
+      resetStick();
+    });
+    joy.addEventListener('pointercancel', (e: PointerEvent) => {
+      if (this.joystickPointerId !== e.pointerId) return;
+      resetStick();
+    });
+
+    const bindElevHold = (id: string, dir: number) => {
+      const btn = this.el(id);
+      const release = () => this.hooks.onVirtualVertical(0);
+      btn.addEventListener('pointerdown', (e: PointerEvent) => {
+        e.stopPropagation();
+        e.preventDefault();
+        this.hooks.onVirtualVertical(dir);
+      });
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('pointerleave', release);
+    };
+    bindElevHold('btn-photo-up', 1);
+    bindElevHold('btn-photo-down', -1);
   }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { computeResponsiveExploreFov } from '../config/qualityPresets';
 import { CollisionWorld } from './CollisionWorld';
 
 export interface ExplorationSettings {
@@ -50,7 +51,10 @@ export class ExplorationController {
   private currentPitch = 0;
 
   private keys = new Set<string>();
+  private virtualForward = 0;
+  private virtualRight = 0;
   private isDragging = false;
+  private lookTouchId: number | null = null;
   private lastMouseX = 0;
   private lastMouseY = 0;
 
@@ -203,7 +207,18 @@ export class ExplorationController {
 
   public clearKeys(): void {
     this.keys.clear();
+    this.virtualForward = 0;
+    this.virtualRight = 0;
     this.isDragging = false;
+    this.lookTouchId = null;
+  }
+
+  public setVirtualMove(forward: number, right: number): void {
+    this.virtualForward = THREE.MathUtils.clamp(forward, -1, 1);
+    this.virtualRight = THREE.MathUtils.clamp(right, -1, 1);
+    if (Math.hypot(this.virtualForward, this.virtualRight) > 0.08) {
+      this.onUserInputCallback?.();
+    }
   }
 
   public isMovementKeyDown(): boolean {
@@ -217,6 +232,10 @@ export class ExplorationController {
       this.keys.has('ArrowLeft') ||
       this.keys.has('ArrowRight')
     );
+  }
+
+  public isMovementActive(): boolean {
+    return this.isMovementKeyDown() || Math.hypot(this.virtualForward, this.virtualRight) > 0.08;
   }
 
   private bindEvents(): void {
@@ -294,17 +313,31 @@ export class ExplorationController {
   };
 
   private handleTouchStart = (e: TouchEvent): void => {
-    if (!this.enabled || e.touches.length !== 1) return;
-    this.isDragging = true;
-    this.lastMouseX = e.touches[0].clientX;
-    this.lastMouseY = e.touches[0].clientY;
+    if (!this.enabled || this.lookTouchId !== null) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.target === this.domElement) {
+        this.lookTouchId = t.identifier;
+        this.isDragging = true;
+        this.lastMouseX = t.clientX;
+        this.lastMouseY = t.clientY;
+        break;
+      }
+    }
   };
 
   private handleTouchMove = (e: TouchEvent): void => {
-    if (!this.enabled || !this.isDragging || e.touches.length !== 1) return;
+    if (!this.enabled || !this.isDragging || this.lookTouchId === null) return;
+    let t: Touch | null = null;
+    for (let i = 0; i < e.touches.length; i++) {
+      if (e.touches[i].identifier === this.lookTouchId) {
+        t = e.touches[i];
+        break;
+      }
+    }
+    if (!t) return;
     e.preventDefault();
-    const t = e.touches[0];
-    const sens = 0.0026 * this.settings.mouseSensitivity;
+    const sens = 0.0028 * this.settings.mouseSensitivity;
     const dx = t.clientX - this.lastMouseX;
     const dy = t.clientY - this.lastMouseY;
     this.lastMouseX = t.clientX;
@@ -313,8 +346,18 @@ export class ExplorationController {
     this.targetPitch = THREE.MathUtils.clamp(this.targetPitch - dy * sens, -Math.PI * 0.44, Math.PI * 0.44);
   };
 
-  private handleTouchEnd = (): void => {
-    this.isDragging = false;
+  private handleTouchEnd = (e: TouchEvent): void => {
+    if (this.lookTouchId === null) {
+      this.isDragging = false;
+      return;
+    }
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === this.lookTouchId) {
+        this.lookTouchId = null;
+        this.isDragging = false;
+        break;
+      }
+    }
   };
 
   public update(dt: number): void {
@@ -329,14 +372,16 @@ export class ExplorationController {
     this.euler.set(this.currentPitch, this.currentYaw, 0, 'YXZ');
     this.camera.quaternion.setFromEuler(this.euler);
 
-    // If perched on a scenic river/aerial viewpoint, stay put for free look until user presses any movement key
+    // If perched on a scenic river/aerial viewpoint, stay put for free look until user presses movement or touches joystick
     if (this.onScenicPerch) {
-      if (this.isMovementKeyDown()) {
+      if (this.isMovementActive()) {
         this.syncFromCurrentCamera(true);
       } else {
         return;
       }
     }
+
+    const desiredExploreFov = computeResponsiveExploreFov(this.settings.fov, this.camera.aspect || 1);
 
     // Smooth quick glide from scenic perch / tour camera onto the nearest walkable stone walkway
     if (this.landingActive) {
@@ -344,8 +389,8 @@ export class ExplorationController {
       const tRaw = Math.min(1, this.landingElapsed / this.landingDuration);
       const t = tRaw * tRaw * (3 - 2 * tRaw);
       this.camera.position.lerpVectors(this.landingStartEye, this.landingEndEye, t);
-      if (Math.abs(this.camera.fov - this.settings.fov) > 0.05) {
-        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, this.settings.fov, 1 - Math.exp(-8 * safeDt));
+      if (Math.abs(this.camera.fov - desiredExploreFov) > 0.05) {
+        this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, desiredExploreFov, 1 - Math.exp(-8 * safeDt));
         this.camera.updateProjectionMatrix();
       }
       if (tRaw >= 1) {
@@ -354,7 +399,7 @@ export class ExplorationController {
       return;
     }
 
-    // Determine target horizontal speed: Walk 1.4 m/s, Shift 2.8 m/s, Ctrl 0.6 m/s
+    // Determine target horizontal speed: Walk 1.4 m/s, Shift 2.8 m/s, Ctrl 0.6 m/s (or analog stick throttle)
     let baseSpeed = 1.4;
     if (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) baseSpeed = 2.8;
     else if (this.keys.has('ControlLeft') || this.keys.has('ControlRight')) baseSpeed = 0.6;
@@ -364,15 +409,23 @@ export class ExplorationController {
     this.right.set(Math.cos(this.currentYaw), 0, -Math.sin(this.currentYaw));
     this.moveDir.set(0, 0, 0);
 
+    const hasKeyMove = this.isMovementKeyDown();
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) this.moveDir.add(this.forward);
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) this.moveDir.sub(this.forward);
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) this.moveDir.add(this.right);
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) this.moveDir.sub(this.right);
 
+    const vMag = Math.hypot(this.virtualForward, this.virtualRight);
+    if (vMag > 0.08) {
+      this.moveDir.addScaledVector(this.forward, this.virtualForward);
+      this.moveDir.addScaledVector(this.right, this.virtualRight);
+    }
+
     const targetVel = this.targetVel.set(0, 0, 0);
     if (this.moveDir.lengthSq() > 0.0001) {
       this.moveDir.normalize();
-      targetVel.copy(this.moveDir).multiplyScalar(baseSpeed);
+      const analogThrottle = !hasKeyMove && vMag > 0.08 ? THREE.MathUtils.clamp(vMag * 1.25, 0.35, 1.45) : 1.0;
+      targetVel.copy(this.moveDir).multiplyScalar(baseSpeed * analogThrottle);
     }
 
     // Crisp yet cinematic acceleration & deceleration without floaty skating
@@ -382,8 +435,8 @@ export class ExplorationController {
 
     const desiredPos = this.desiredPos.copy(this.feetPos).addScaledVector(this.velocity, safeDt);
     let resolved = this.collision.resolveMove(this.feetPos, desiredPos);
-    // Safety valve: if feet ever end up off walkable ground while player presses movement keys, recover seamlessly
-    if (!resolved.grounded && this.isMovementKeyDown() && !this.collision.isWalkableAt(this.feetPos)) {
+    // Safety valve: if feet ever end up off walkable ground while player presses movement keys or joystick, recover seamlessly
+    if (!resolved.grounded && this.isMovementActive() && !this.collision.isWalkableAt(this.feetPos)) {
       const recovered = this.collision.findNearestWalkablePos(this.feetPos, this.spawnFeetPos);
       this.feetPos.copy(recovered);
       this.smoothedFeetY = recovered.y;
@@ -415,9 +468,9 @@ export class ExplorationController {
 
     this.camera.position.set(this.feetPos.x, this.smoothedFeetY + this.collision.eyeHeight + bobOffset, this.feetPos.z);
 
-    // Keep exploration FOV synced smoothly
-    if (Math.abs(this.camera.fov - this.settings.fov) > 0.05) {
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, this.settings.fov, 1 - Math.exp(-8 * safeDt));
+    // Keep exploration FOV synced smoothly (portrait phones widen automatically to keep both riverbanks framed)
+    if (Math.abs(this.camera.fov - desiredExploreFov) > 0.05) {
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, desiredExploreFov, 1 - Math.exp(-8 * safeDt));
       this.camera.updateProjectionMatrix();
     }
   }

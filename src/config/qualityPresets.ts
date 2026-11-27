@@ -110,3 +110,55 @@ export const QUALITY_PRESETS: Record<QualityTier, QualityPresetConfig> = {
 };
 
 export const DEFAULT_QUALITY_TIER: QualityTier = 'ultra';
+
+export interface DeviceCapabilitySample {
+  coarsePointer?: boolean;
+  maxTouchPoints?: number;
+  viewportWidth?: number;
+  deviceMemoryGB?: number;
+}
+
+/**
+ * Detects primary touch-input devices safely in both browser and Node test environments.
+ */
+export function detectIsTouchDevice(env?: DeviceCapabilitySample): boolean {
+  const win = typeof window !== 'undefined' ? window : undefined;
+  const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }) : undefined;
+
+  const coarsePointer =
+    env?.coarsePointer ?? Boolean(win?.matchMedia?.('(pointer: coarse)')?.matches);
+  const maxTouchPoints = env?.maxTouchPoints ?? (nav?.maxTouchPoints ?? 0);
+  const viewportWidth = env?.viewportWidth ?? (win?.innerWidth ?? 1440);
+
+  return coarsePointer || (maxTouchPoints > 0 && viewportWidth <= 1024);
+}
+
+/**
+ * Automatically selects RTX 2060S-balanced 'ultra' on desktop and GPU/thermal-safe 'medium'
+ * on touchphones, narrow viewports, or low-RAM mobile devices.
+ */
+export function detectInitialQualityTier(
+  env?: DeviceCapabilitySample & { isTouch?: boolean }
+): QualityTier {
+  const win = typeof window !== 'undefined' ? window : undefined;
+  const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }) : undefined;
+
+  const isTouch = env?.isTouch ?? detectIsTouchDevice(env);
+  const viewportWidth = env?.viewportWidth ?? (win?.innerWidth ?? 1440);
+  const deviceMemoryGB = env?.deviceMemoryGB ?? nav?.deviceMemory;
+
+  if (isTouch || viewportWidth <= 768 || (deviceMemoryGB !== undefined && deviceMemoryGB <= 4)) {
+    return 'medium';
+  }
+  return DEFAULT_QUALITY_TIER;
+}
+
+/**
+ * Widens vertical FOV gracefully on portrait screens so narrow phones keep both
+ * riverside ryokan facades and bridges framed without pinching the street.
+ */
+export function computeResponsiveExploreFov(baseFov: number, aspect: number): number {
+  if (!Number.isFinite(aspect) || aspect >= 1) return baseFov;
+  const clampedAspect = Math.max(0.42, aspect);
+  return Math.min(76, Math.max(baseFov, baseFov + (1 - clampedAspect) * 42));
+}

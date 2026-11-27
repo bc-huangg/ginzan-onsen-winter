@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {
-  DEFAULT_QUALITY_TIER,
+  computeResponsiveExploreFov,
+  detectInitialQualityTier,
+  detectIsTouchDevice,
   QUALITY_PRESETS,
   type QualityTier,
 } from './config/qualityPresets';
@@ -61,6 +63,10 @@ declare global {
       captureCanvasDataUrl: () => string;
       benchmarkRenderMs: (frames?: number) => { avgMs: number; estFps: number; drawCalls: number; triangles: number; textures: number };
       testCapture4K: (postcard?: boolean) => Promise<{ width: number; height: number; outputWidth: number; outputHeight: number; bytes: number; downscaled: boolean; filename: string }>;
+      getCameraFov: () => number;
+      getFeetPos: () => [number, number, number];
+      setTouchOverride: (isTouch: boolean) => void;
+      setVirtualMove: (forward: number, right: number) => void;
     };
   }
 }
@@ -83,12 +89,19 @@ async function bootstrap(): Promise<void> {
   renderer.info.autoReset = false; // Manually reset once per frame to measure true total Draw Calls & Triangles!
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.12, 220);
-
-  let currentQuality: QualityTier = DEFAULT_QUALITY_TIER;
+  const isTouchDevice = detectIsTouchDevice();
+  let currentQuality: QualityTier = detectInitialQualityTier();
   let currentLighting: LightingPresetId = DEFAULT_LIGHTING_PRESET;
   let mode: ExperienceMode = 'explore';
   let simTime = 0;
+
+  const initialExploreFov = computeResponsiveExploreFov(52, window.innerWidth / Math.max(1, window.innerHeight));
+  const camera = new THREE.PerspectiveCamera(
+    initialExploreFov,
+    window.innerWidth / Math.max(1, window.innerHeight),
+    0.12,
+    220
+  );
 
   const atmo = {
     snow: LIGHTING_PRESETS[currentLighting].snowfallDefault,
@@ -163,6 +176,10 @@ async function bootstrap(): Promise<void> {
   );
   const tour = new CinematicTourController(camera, manifest.tourNodes);
   const photoMode = new PhotoModeController(camera, canvas, scene);
+  if (isTouchDevice) {
+    // Keep high-res capture safely within mobile WebGL canvas memory limits by default
+    photoMode.state.captureResolution = 1920;
+  }
 
   let ui: UIController;
   let isCapturingPhoto = false;
@@ -232,6 +249,7 @@ async function bootstrap(): Promise<void> {
     snowSystem.setParticleBudget(q.snowParticleCount);
     steamSystem.setParticleBudget(q.steamParticleCount);
     riverWater.setReflectionScale(q.riverReflectionScale, window.innerWidth, window.innerHeight);
+    riverWater.setReflectionUpdateStride(tier === 'medium' ? 2 : 1);
     postProcess.rebuildPasses(q);
     postProcess.setSize(window.innerWidth, window.innerHeight);
     postProcess.applyLightingPreset(LIGHTING_PRESETS[currentLighting]);
@@ -252,6 +270,9 @@ async function bootstrap(): Promise<void> {
 
     mode = nextMode;
     exploration.exitPointerLock();
+    exploration.setVirtualMove(0, 0);
+    photoMode.setVirtualMove(0, 0);
+    photoMode.setVirtualVertical(0);
 
     if (mode === 'explore') {
       exploration.enabled = true;
@@ -382,7 +403,7 @@ async function bootstrap(): Promise<void> {
           requestShadowUpdate();
         },
         renderFrame: () => {
-          riverWater.updateReflection(renderer, scene, camera);
+          riverWater.updateReflection(renderer, scene, camera, true);
           postProcess.render(0);
         },
         onRestoreViewport: () => {
@@ -474,6 +495,21 @@ async function bootstrap(): Promise<void> {
       onToggleUiHidden: (hidden) => {
         photoMode.state.uiHidden = hidden;
       },
+      onVirtualMove: (forward, right) => {
+        if (mode === 'photo') {
+          photoMode.setVirtualMove(forward, right);
+        } else {
+          if (mode === 'tour' && Math.hypot(forward, right) > 0.08) {
+            switchMode('explore');
+          }
+          exploration.setVirtualMove(forward, right);
+        }
+      },
+      onVirtualVertical: (up) => {
+        if (mode === 'photo') {
+          photoMode.setVirtualVertical(up);
+        }
+      },
     },
     manifest.viewpoints
   );
@@ -517,9 +553,12 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  window.addEventListener('resize', () => {
+  const handleViewportResize = () => {
     if (isCapturingPhoto) return;
-    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    if (mode === 'explore' && !tour.isTransitioning()) {
+      camera.fov = computeResponsiveExploreFov(exploration.settings.fov, camera.aspect);
+    }
     camera.updateProjectionMatrix();
     applyRendererViewport();
     riverWater.resize(window.innerWidth, window.innerHeight);
@@ -528,10 +567,14 @@ async function bootstrap(): Promise<void> {
       photoMode.applyCameraOptics();
       ui.updatePhotoCropOverlay(photoMode.state.aspectRatio, photoMode.state.grid);
     }
+  };
+  window.addEventListener('resize', handleViewportResize);
+  window.addEventListener('orientationchange', () => {
+    window.setTimeout(handleViewportResize, 140);
   });
 
-  // Initialize default Blue Hour + Ultra preset and snap cleanly to iconic Main Bridge hero framing
-  applyQualityTier(DEFAULT_QUALITY_TIER);
+  // Initialize Blue Hour + device-appropriate quality preset and snap cleanly to Main Bridge hero framing
+  applyQualityTier(currentQuality);
   applyLightingPreset(DEFAULT_LIGHTING_PRESET, true);
   if (manifest.viewpoints[0]) {
     selectViewpoint(manifest.viewpoints[0], true);
@@ -674,6 +717,15 @@ async function bootstrap(): Promise<void> {
         downscaled: res.plan.downscaledForVram,
         filename: res.filename,
       };
+    },
+    getCameraFov: () => Number(camera.fov.toFixed(2)),
+    getFeetPos: () => {
+      const f = exploration.getFeetPosition();
+      return [Number(f.x.toFixed(2)), Number(f.y.toFixed(2)), Number(f.z.toFixed(2))];
+    },
+    setTouchOverride: (touch) => ui.setTouchDeviceOverride(touch),
+    setVirtualMove: (forward, right) => {
+      exploration.setVirtualMove(forward, right);
     },
   };
 

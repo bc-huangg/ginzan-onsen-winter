@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type SceneManifestTourNode, type SceneManifestViewpoint } from '../engine/AssetLoader';
+import { computeResponsiveExploreFov } from '../config/qualityPresets';
 import { focalLengthToVerticalFov } from '../photo/CaptureExporter';
 
 /**
@@ -102,7 +103,10 @@ export class CinematicTourController {
     this.transEndPos.set(...vp.position);
     this.transStartQuat.copy(this.camera.quaternion);
     this.transStartFov = this.camera.fov;
-    this.transEndFov = focalLengthToVerticalFov(vp.focalMm, '16:9');
+    this.transEndFov = computeResponsiveExploreFov(
+      focalLengthToVerticalFov(vp.focalMm, '16:9'),
+      this.camera.aspect || 1
+    );
 
     const tmpCam = this.camera.clone();
     tmpCam.position.copy(this.transEndPos);
@@ -118,7 +122,10 @@ export class CinematicTourController {
     this.camera.position.set(...vp.position);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(vp.target[0], vp.target[1], vp.target[2]);
-    this.camera.fov = focalLengthToVerticalFov(vp.focalMm, '16:9');
+    this.camera.fov = computeResponsiveExploreFov(
+      focalLengthToVerticalFov(vp.focalMm, '16:9'),
+      this.camera.aspect || 1
+    );
     this.camera.updateProjectionMatrix();
   }
 

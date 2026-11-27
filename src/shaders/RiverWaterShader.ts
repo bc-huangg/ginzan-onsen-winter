@@ -227,6 +227,11 @@ export class RiverWaterSystem {
     this.resize(viewportW, viewportH);
   }
 
+  public setReflectionUpdateStride(stride: number): void {
+    this.reflectionStride = Math.max(1, Math.round(stride));
+    this.reflectionFrame = 0;
+  }
+
   public resize(viewportW: number, viewportH: number): void {
     const w = Math.max(128, Math.round(viewportW * this.reflectionScale));
     const h = Math.max(128, Math.round(viewportH * this.reflectionScale));
@@ -235,7 +240,20 @@ export class RiverWaterSystem {
     }
   }
 
-  public updateReflection(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+  private reflectionStride = 1;
+  private reflectionFrame = 0;
+  private hasRenderedReflection = false;
+
+  public updateReflection(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    force = false
+  ): void {
+    if (!force && this.hasRenderedReflection && this.reflectionStride > 1) {
+      const idx = this.reflectionFrame++;
+      if (idx % this.reflectionStride !== 0) return;
+    }
     this.reflectorWorldPosition.setFromMatrixPosition(this.mesh.matrixWorld);
     this.cameraWorldPosition.setFromMatrixPosition(camera.matrixWorld);
 
@@ -309,6 +327,7 @@ export class RiverWaterSystem {
     renderer.setRenderTarget(this.renderTarget);
     renderer.clear();
     renderer.render(scene, this.virtualCamera);
+    this.hasRenderedReflection = true;
 
     this.mesh.visible = prevVisible;
     renderer.xr.enabled = prevXr;

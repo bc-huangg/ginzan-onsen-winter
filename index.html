@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="山形銀山温泉の冬夜を110m実寸で歩くリアルタイム3D WebGL2体験。大正ロマンのガス灯、能登屋望楼、和楽足湯、白銀の滝とフィルム写真モード。">
   <meta name="theme-color" content="#071124">
   <meta property="og:type" content="website">
@@ -49,6 +49,18 @@
 
     <!-- 3D Projected Cultural Hotspots Layer -->
     <div id="hotspots-layer" class="hotspots-layer" hidden></div>
+
+    <!-- Mobile / Touch Virtual Joystick & Photo Elevation Controls -->
+    <div id="mobile-move-pad" class="mobile-move-pad" aria-label="觸控移動控制">
+      <div id="touch-joystick" class="touch-joystick" role="application" aria-label="移動搖桿">
+        <div class="touch-joystick-ring"></div>
+        <div id="touch-joystick-knob" class="touch-joystick-knob"></div>
+      </div>
+      <div id="photo-elev-controls" class="photo-elev-controls" hidden>
+        <button type="button" id="btn-photo-up" class="elev-btn" aria-label="升高鏡頭">▲</button>
+        <button type="button" id="btn-photo-down" class="elev-btn" aria-label="降低鏡頭">▼</button>
+      </div>
+    </div>
   </main>
 
   <!-- Initial Loading Curtain -->

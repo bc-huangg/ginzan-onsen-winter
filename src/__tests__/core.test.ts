@@ -9,7 +9,13 @@ import {
   focalLengthToVerticalFov,
   type AspectRatioId,
 } from '../photo/CaptureExporter';
-import { QUALITY_PRESETS, DEFAULT_QUALITY_TIER } from '../config/qualityPresets';
+import {
+  computeResponsiveExploreFov,
+  DEFAULT_QUALITY_TIER,
+  detectInitialQualityTier,
+  detectIsTouchDevice,
+  QUALITY_PRESETS,
+} from '../config/qualityPresets';
 import { LIGHTING_PRESETS, DEFAULT_LIGHTING_PRESET } from '../config/lightingPresets';
 import { EnvironmentSystem } from '../engine/EnvironmentSystem';
 import { LOCALE_BUNDLES } from '../config/i18n';
@@ -219,5 +225,26 @@ describe('Blender Scene Manifest & Asset Integrity', () => {
     expect(world.isWalkableAt(landedWarashi)).toBe(true);
 
     world.dispose();
+  });
+
+  it('auto-detects touch/mobile quality tier, preserves desktop Ultra, and widens portrait FOV cleanly', () => {
+    expect(detectIsTouchDevice({ coarsePointer: false, maxTouchPoints: 0, viewportWidth: 1440 })).toBe(false);
+    expect(detectIsTouchDevice({ coarsePointer: true, maxTouchPoints: 5, viewportWidth: 390 })).toBe(true);
+    expect(detectIsTouchDevice({ coarsePointer: false, maxTouchPoints: 5, viewportWidth: 820 })).toBe(true);
+
+    expect(detectInitialQualityTier({ isTouch: false, viewportWidth: 1440, deviceMemoryGB: 8 })).toBe('ultra');
+    expect(detectInitialQualityTier({ isTouch: true, viewportWidth: 390, deviceMemoryGB: 6 })).toBe('medium');
+    expect(detectInitialQualityTier({ isTouch: false, viewportWidth: 600 })).toBe('medium');
+    expect(detectInitialQualityTier({ isTouch: false, viewportWidth: 1280, deviceMemoryGB: 4 })).toBe('medium');
+
+    expect(computeResponsiveExploreFov(52, 16 / 9)).toBe(52);
+    const portraitFov = computeResponsiveExploreFov(52, 390 / 844);
+    expect(portraitFov).toBeGreaterThan(68);
+    expect(portraitFov).toBeLessThanOrEqual(76);
+
+    expect(LOCALE_BUNDLES.ja.touchHint).toBeTruthy();
+    expect(LOCALE_BUNDLES['zh-Hant'].touchHint).toBeTruthy();
+    expect(LOCALE_BUNDLES.ja.touchPhotoNote).toBeTruthy();
+    expect(LOCALE_BUNDLES['zh-Hant'].touchPhotoNote).toBeTruthy();
   });
 });
