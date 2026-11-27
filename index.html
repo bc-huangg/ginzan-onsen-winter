@@ -81,7 +81,7 @@
     </div>
     <div class="header-actions">
       <span id="perf-pill" class="perf-pill" hidden>60 FPS · 16.6ms</span>
-      <button type="button" id="btn-audio" class="icon-pill" aria-pressed="false">声景 切</button>
+      <button type="button" id="btn-audio" class="icon-pill" aria-pressed="false">音楽 切</button>
       <button type="button" id="btn-hotspots" class="icon-pill" aria-pressed="false">名所案内</button>
       <button type="button" id="btn-help" class="icon-pill" aria-expanded="false">操作</button>
       <button type="button" id="btn-fullscreen" class="icon-pill" aria-pressed="false">全画面</button>
@@ -221,8 +221,16 @@
       <output id="val-damp" for="slider-damp">10.5</output>
       <input id="slider-damp" type="range" min="4" max="18" step="0.5" value="10.5">
     </div>
+    <div class="control-block">
+      <p class="block-label" id="bgm-track-label">背景音樂曲目</p>
+      <div class="preset-grid" id="bgm-track-grid">
+        <button type="button" class="chip-btn is-active" data-track="hanadoki" aria-pressed="true">和風鋼琴・花時</button>
+        <button type="button" class="chip-btn" data-track="snowyDay4" aria-pressed="false">雪夜鋼琴・靜雪</button>
+      </div>
+    </div>
+
     <div class="slider-row">
-      <label for="slider-volume">環境聲景音量</label>
+      <label for="slider-volume">背景音樂音量</label>
       <output id="val-volume" for="slider-volume">65%</output>
       <input id="slider-volume" type="range" min="0" max="1" step="0.02" value="0.65">
     </div>

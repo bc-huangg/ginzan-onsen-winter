@@ -8,6 +8,7 @@ import { type FilmProfileId } from '../engine/PostProcessPipeline';
 import { ASPECT_RATIO_VALUES, type AspectRatioId } from '../photo/CaptureExporter';
 import { type CompositionGridId, type PhotoModeState, type TimeScaleOption } from '../photo/PhotoModeController';
 import { type ExplorationSettings } from '../controls/ExplorationController';
+import { type BgmTrackId } from '../audio/SoundscapeEngine';
 
 export interface UIHooks {
   onSelectLighting: (id: LightingPresetId) => void;
@@ -19,6 +20,7 @@ export interface UIHooks {
   onResetSpawn: () => void;
   onResetScene: () => void;
   onToggleAudio: () => Promise<boolean>;
+  onSelectBgmTrack: (id: BgmTrackId) => Promise<void>;
   onVolumeChange: (v: number) => void;
   onTourControl: (action: 'prev' | 'next' | 'pause' | 'speed', value?: number) => void;
   onExplorationSettingsChange: (patch: Partial<ExplorationSettings>) => void;
@@ -83,6 +85,14 @@ export class UIController {
       // Ignore storage access restrictions
     }
     this.applyLocale(locale);
+  }
+
+  public syncBgmTrackButtons(trackId: BgmTrackId): void {
+    document.querySelectorAll<HTMLButtonElement>('#bgm-track-grid .chip-btn').forEach((btn) => {
+      const active = btn.dataset.track === trackId;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
   }
 
   private applyLocale(locale: UiLocale): void {
@@ -545,12 +555,27 @@ export class UIController {
     });
 
     this.el('btn-audio').addEventListener('click', async () => {
-      const muted = await this.hooks.onToggleAudio();
-      this.lastAudioMuted = muted;
-      const b = LOCALE_BUNDLES[this.locale];
-      const btn = this.el('btn-audio');
-      btn.textContent = muted ? b.audioOff : b.audioOn;
-      btn.setAttribute('aria-pressed', String(!muted));
+      const btn = this.el<HTMLButtonElement>('btn-audio');
+      if (btn.getAttribute('aria-busy') === 'true') return;
+      btn.setAttribute('aria-busy', 'true');
+      try {
+        const muted = await this.hooks.onToggleAudio();
+        this.lastAudioMuted = muted;
+        const b = LOCALE_BUNDLES[this.locale];
+        btn.textContent = muted ? b.audioOff : b.audioOn;
+        btn.setAttribute('aria-pressed', String(!muted));
+      } finally {
+        btn.removeAttribute('aria-busy');
+      }
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('#bgm-track-grid .chip-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const trackId = btn.dataset.track as BgmTrackId;
+        if (!trackId) return;
+        this.syncBgmTrackButtons(trackId);
+        void this.hooks.onSelectBgmTrack(trackId);
+      });
     });
 
     this.el('btn-fullscreen').addEventListener('click', () => {

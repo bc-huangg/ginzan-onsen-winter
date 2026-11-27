@@ -27,7 +27,7 @@ import { ExplorationController } from './controls/ExplorationController';
 import { CinematicTourController } from './controls/CinematicTourController';
 import { PhotoModeController, type PhotoModeState } from './photo/PhotoModeController';
 import { captureHighResPhotoPng } from './photo/CaptureExporter';
-import { SoundscapeEngine } from './audio/SoundscapeEngine';
+import { type BgmTrackId, SoundscapeEngine } from './audio/SoundscapeEngine';
 import { UIController } from './ui/UIController';
 
 type ExperienceMode = 'explore' | 'tour' | 'photo';
@@ -67,6 +67,8 @@ declare global {
       getFeetPos: () => [number, number, number];
       setTouchOverride: (isTouch: boolean) => void;
       setVirtualMove: (forward: number, right: number) => void;
+      getAudioState: () => { muted: boolean; track: BgmTrackId; volume: number };
+      selectBgmTrack: (id: BgmTrackId) => Promise<void>;
     };
   }
 }
@@ -472,6 +474,10 @@ async function bootstrap(): Promise<void> {
         exploration.resetToSpawn();
       },
       onToggleAudio: () => soundscape.toggleMute(),
+      onSelectBgmTrack: async (id: BgmTrackId) => {
+        await soundscape.selectTrack(id);
+        ui.syncBgmTrackButtons(id);
+      },
       onVolumeChange: (v) => soundscape.setVolume(v),
       onTourControl: (action, value) => {
         if (action === 'prev') tour.stepNode(-1);
@@ -523,7 +529,6 @@ async function bootstrap(): Promise<void> {
   });
 
   exploration.setCallbacks({
-    onStep: (info) => soundscape.triggerFootstep(info.surface, info.speedNorm),
     onUserInput: () => {
       // Seamless manual takeover if user presses WASD during Guided Cinematic Tour
       if (mode === 'tour') {
@@ -727,6 +732,15 @@ async function bootstrap(): Promise<void> {
     setVirtualMove: (forward, right) => {
       exploration.setVirtualMove(forward, right);
     },
+    getAudioState: () => ({
+      muted: soundscape.isMuted(),
+      track: soundscape.getTrack(),
+      volume: soundscape.getVolume(),
+    }),
+    selectBgmTrack: async (id: BgmTrackId) => {
+      await soundscape.selectTrack(id);
+      ui.syncBgmTrackButtons(id);
+    },
   };
 
   // Main Animation Loop
@@ -760,7 +774,6 @@ async function bootstrap(): Promise<void> {
       else exploration.update(rawDt);
     }
 
-    soundscape.update(camera, atmo.snow, timeScale);
     ui.updateHotspotProjections(camera);
 
     renderSingleFrame(rawDt);

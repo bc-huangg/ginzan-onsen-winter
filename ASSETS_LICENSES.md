@@ -29,10 +29,9 @@
 
 - 所有 GLB 均由 `blender_scripts/` 原創腳本建模、烘焙 UV1 Lightmap 並以 `scripts/optimize-assets.mjs` 進行 Meshopt 幾何壓縮與 KTX2/BasisU 貼圖壓縮。
 
-## 4. 空間音訊錄音素材（CC0 / Public Domain）
+## 4. 背景配樂素材（CC BY 4.0）
 
 | 檔案名稱 | 用途 | 授權 | 來源連結 |
 |---|---|---|---|
-| `public/assets/audio/ginzan_river_stream.ogg` | 銀山川礫石溪流空間定位音床（HRTF） | Public Domain | https://commons.wikimedia.org/wiki/File:Shallow_small_river_with_stony_riverbed.ogg |
-| `public/assets/audio/winter_night_wind.ogg` | 冬夜峽谷風聲環境音床 | CC0 1.0 | https://commons.wikimedia.org/wiki/File:Howling_wind.ogg |
-| `public/assets/audio/shirogane_waterfall.ogg` | 北端白銀瀑布空間定位水聲（HRTF，搭配低通濾波） | Public Domain | https://commons.wikimedia.org/wiki/File:Flowing-water-100019.ogg |
+| `public/assets/audio/bgm_hanadoki.mp3` | 銀山溫泉冬夜預設背景配樂《Hanadoki》（和風鋼琴） | CC BY 4.0（作者：PeriTune） | https://peritune.com/blog/2025/03/03/hanadoki/ |
+| `public/assets/audio/bgm_snowy_day4.mp3` | 銀山溫泉冬夜選配背景配樂《Snowy_Day4》（雪景鋼琴無縫循環版） | CC BY 4.0（作者：PeriTune） | https://peritune.com/blog/2020/12/04/snowy_day4/ |

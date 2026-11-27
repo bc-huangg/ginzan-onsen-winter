@@ -22,7 +22,7 @@ import { LOCALE_BUNDLES } from '../config/i18n';
 import { CULTURAL_HOTSPOTS } from '../config/hotspots';
 import { LightingRig } from '../engine/LightingRig';
 import { type FilmProfileId } from '../engine/PostProcessPipeline';
-import { SoundscapeEngine } from '../audio/SoundscapeEngine';
+import { BGM_TRACKS, SoundscapeEngine } from '../audio/SoundscapeEngine';
 import { CollisionWorld } from '../controls/CollisionWorld';
 import { createSharedMaterialUniforms, MAX_SHADER_LAMPS } from '../shaders/MaterialEnhancers';
 import { type SceneManifestLight } from '../engine/AssetLoader';
@@ -163,7 +163,7 @@ describe('Blender Scene Manifest & Asset Integrity', () => {
     rig.dispose();
   });
 
-  it('validates 5 film stocks i18n parity, postcard layout geometry, and audio asset/mute safety', () => {
+  it('validates 5 film stocks i18n parity, postcard layout geometry, and audio asset/mute safety', async () => {
     const films: FilmProfileId[] = ['standard', 'cinestill800t', 'portra400', 'classicChrome', 'ilfordHp5'];
     for (const f of films) {
       expect(LOCALE_BUNDLES.ja.filmProfiles[f]).toBeTruthy();
@@ -182,11 +182,18 @@ describe('Blender Scene Manifest & Asset Integrity', () => {
     expect(port.canvasWidth).toBeGreaterThan(1440);
     expect(port.padBottom).toBeGreaterThan(port.padTop * 2);
 
-    // Muted SoundscapeEngine must safely no-op shutter & footstep SFX without throwing
+    // Muted SoundscapeEngine must lazily keep mute state across track switches & safely no-op shutter SFX
+    expect(BGM_TRACKS.map((t) => t.id)).toEqual(['hanadoki', 'snowyDay4']);
+    expect(LOCALE_BUNDLES.ja.audioOn).toBe('音楽 入');
+    expect(LOCALE_BUNDLES['zh-Hant'].audioOn).toBe('音樂 開');
+
     const engine = new SoundscapeEngine();
     expect(engine.isMuted()).toBe(true);
+    expect(engine.getTrack()).toBe('hanadoki');
+    await engine.selectTrack('snowyDay4');
+    expect(engine.getTrack()).toBe('snowyDay4');
+    expect(engine.isMuted()).toBe(true);
     expect(() => engine.triggerShutterSound()).not.toThrow();
-    expect(() => engine.triggerFootstep('bridge', 1.0)).not.toThrow();
     engine.dispose();
   });
 
