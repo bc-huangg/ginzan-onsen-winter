@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="山形銀山温泉の冬夜を110m実寸で歩くリアルタイム3D WebGL2体験。大正ロマンのガス灯、能登屋望楼、和楽足湯、白銀の滝とフィルム写真モード。">
+  <meta name="theme-color" content="#071124">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ja_JP">
+  <meta property="og:title" content="銀山温泉 — 冬夜散策 | Ginzan Onsen Winter Night 3D">
+  <meta property="og:description" content="山形銀山温泉の冬夜を110m実寸で歩くリアルタイム3D WebGL2体験。大正ロマンのガス灯、能登屋望楼、和楽足湯、白銀の滝とフィルム写真モード。">
+  <meta property="og:image" content="/og-preview.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="銀山温泉 — 冬夜散策 | Ginzan Onsen Winter Night 3D">
+  <meta name="twitter:description" content="山形銀山温泉の冬夜を110m実寸で歩くリアルタイム3D WebGL2体験。">
+  <meta name="twitter:image" content="/og-preview.jpg">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>銀山温泉 — 冬夜散策 | Ginzan Onsen Winter Night 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600&family=Shippori+Mincho:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/ui/styles.css">
+</head>
+<body>
+  <main id="viewport-root">
+    <canvas id="scene-canvas" aria-label="銀山溫泉冬夜 3D 即時互動場景"></canvas>
+
+    <!-- Photo Mode Aspect-Ratio Letterbox & Composition Grid Overlay -->
+    <div id="photo-frame-overlay" class="photo-frame-overlay" hidden aria-hidden="true">
+      <div id="photo-crop-box" class="photo-crop-box">
+        <svg id="photo-grid-svg" class="photo-grid-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+
+    <!-- Photo Mode Click-to-Focus Visual Reticle & Subtle Shutter Flash -->
+    <div id="photo-focus-reticle" class="photo-focus-reticle" hidden aria-hidden="true">
+      <span class="reticle-frame"></span>
+      <span id="photo-focus-label" class="reticle-label">AF · 12.0 m</span>
+    </div>
+    <div id="photo-shutter-flash" class="photo-shutter-flash" aria-hidden="true"></div>
+
+    <!-- Restrained 2.5s Vertical Calligraphic Opening Title (Non-blocking, fades on any interaction) -->
+    <div id="opening-title-card" class="opening-title-card" hidden aria-hidden="true">
+      <p class="opening-title-main" lang="ja">銀山温泉</p>
+      <p id="opening-title-sub" class="opening-title-sub">冬夜散策</p>
+    </div>
+
+    <!-- 3D Projected Cultural Hotspots Layer -->
+    <div id="hotspots-layer" class="hotspots-layer" hidden></div>
+  </main>
+
+  <!-- Initial Loading Curtain -->
+  <div id="loading-curtain" class="loading-curtain" role="region" aria-label="場景載入進度">
+    <div class="loading-card">
+      <p class="loading-jp" lang="ja">銀山温泉</p>
+      <h1 id="loading-title" class="loading-title">冬夜散策</h1>
+      <progress id="load-progress" class="load-progress" value="0" max="100"></progress>
+      <p id="load-status" class="loading-status">描画パイプラインと資産を初期化中…</p>
+    </div>
+  </div>
+
+  <!-- Minimalist Corner Identity (Fades cleanly when UI hidden with H) -->
+  <header id="hud-header" class="hud-header">
+    <div class="brand-mark">
+      <span class="brand-jp" lang="ja">銀山温泉</span>
+      <span id="brand-sub" class="brand-sub">山形・冬夜実景</span>
+    </div>
+    <div class="header-actions">
+      <span id="perf-pill" class="perf-pill" hidden>60 FPS · 16.6ms</span>
+      <button type="button" id="btn-audio" class="icon-pill" aria-pressed="false">声景 切</button>
+      <button type="button" id="btn-hotspots" class="icon-pill" aria-pressed="false">名所案内</button>
+      <button type="button" id="btn-help" class="icon-pill" aria-expanded="false">操作</button>
+      <button type="button" id="btn-fullscreen" class="icon-pill" aria-pressed="false">全画面</button>
+      <button type="button" id="btn-locale" class="icon-pill" aria-label="言語切替">繁中</button>
+    </div>
+  </header>
+
+  <!-- Auto-fading Subtle Control Hint -->
+  <div id="hint-toast" class="hint-toast" role="note">
+    <span>WASD 漫步（Shift 快走 / Ctrl 緩步） · 拖曳或點「鎖定視角」環顧 · 1–8 景觀機位 · P 攝影模式 · H 隱藏介面</span>
+  </div>
+
+  <!-- Compact Bottom Navigation Dock -->
+  <nav id="hud-dock" class="hud-dock" aria-label="主要體驗控制">
+    <div class="dock-group">
+      <button type="button" id="btn-mode-explore" class="dock-btn is-active" aria-pressed="true">自由漫步</button>
+      <button type="button" id="btn-mode-tour" class="dock-btn" aria-pressed="false">電影導覽</button>
+      <button type="button" id="btn-mode-photo" class="dock-btn" aria-pressed="false">攝影模式</button>
+    </div>
+    <div class="dock-divider" aria-hidden="true"></div>
+    <div class="dock-group">
+      <button type="button" id="btn-pointer-lock" class="dock-btn">鎖定視角</button>
+      <button type="button" id="btn-panel-atmo" class="dock-btn" aria-expanded="false" aria-controls="panel-atmosphere">氛圍光影</button>
+      <button type="button" id="btn-panel-views" class="dock-btn" aria-expanded="false" aria-controls="panel-viewpoints">精選機位</button>
+      <button type="button" id="btn-panel-settings" class="dock-btn" aria-expanded="false" aria-controls="panel-settings">畫質設定</button>
+      <button type="button" id="btn-reset-spawn" class="dock-btn">回安全點</button>
+      <button type="button" id="btn-hide-ui" class="dock-btn" title="按 H 鍵切換">隱藏</button>
+    </div>
+  </nav>
+
+  <!-- Guided Tour Transport Bar (Only visible in Tour Mode) -->
+  <div id="tour-bar" class="tour-bar" hidden>
+    <button type="button" id="btn-tour-prev" class="dock-btn">上一段</button>
+    <button type="button" id="btn-tour-pause" class="dock-btn">暫停</button>
+    <button type="button" id="btn-tour-next" class="dock-btn">下一段</button>
+    <label for="select-tour-speed" class="tour-label">運鏡倍速</label>
+    <select id="select-tour-speed" class="mini-select">
+      <option value="0.5">0.5×</option>
+      <option value="1" selected>1.0×</option>
+      <option value="1.5">1.5×</option>
+    </select>
+    <span id="tour-node-readout" class="tour-readout">鏡頭 1 / 7</span>
+  </div>
+
+  <!-- Collapsible Side Drawer: Atmosphere & 4 Lighting Presets -->
+  <aside id="panel-atmosphere" class="side-drawer" aria-label="氛圍與光影控制" hidden>
+    <div class="drawer-head">
+      <h2>冬夜氛圍與光影</h2>
+      <button type="button" class="close-btn" data-close-drawer="panel-atmosphere" aria-label="關閉氛圍面板">×</button>
+    </div>
+
+    <div class="control-block">
+      <p class="block-label">光影預設（獨立天光與大氣參數）</p>
+      <div class="preset-grid" id="lighting-preset-grid">
+        <button type="button" class="chip-btn is-active" data-lighting="blueHour">藍調時刻</button>
+        <button type="button" class="chip-btn" data-lighting="midnight">深夜濃墨</button>
+        <button type="button" class="chip-btn" data-lighting="heavySnow">大雪紛飛</button>
+        <button type="button" class="chip-btn" data-lighting="clearWinter">冷冽晴夜</button>
+      </div>
+    </div>
+
+    <div class="slider-row">
+      <label for="slider-snow">降雪強度</label>
+      <output id="val-snow" for="slider-snow">58%</output>
+      <input id="slider-snow" type="range" min="0" max="1" step="0.01" value="0.58">
+    </div>
+    <div class="slider-row">
+      <label for="slider-fog">冬夜霧氣</label>
+      <output id="val-fog" for="slider-fog">100%</output>
+      <input id="slider-fog" type="range" min="0.1" max="2.2" step="0.02" value="1.0">
+    </div>
+    <div class="slider-row">
+      <label for="slider-lantern">燈籠與窗光暖度</label>
+      <output id="val-lantern" for="slider-lantern">100%</output>
+      <input id="slider-lantern" type="range" min="0.2" max="1.8" step="0.02" value="1.0">
+    </div>
+    <div class="slider-row">
+      <label for="slider-steam">溫泉湯煙與河霧</label>
+      <output id="val-steam" for="slider-steam">62%</output>
+      <input id="slider-steam" type="range" min="0" max="1.5" step="0.02" value="0.62">
+    </div>
+
+    <div class="drawer-actions">
+      <button type="button" id="btn-reset-scene" class="secondary-btn">重設大氣與場景</button>
+    </div>
+  </aside>
+
+  <!-- Collapsible Side Drawer: 8 Curated Viewpoints -->
+  <aside id="panel-viewpoints" class="side-drawer" aria-label="精選攝影機位" hidden>
+    <div class="drawer-head">
+      <h2>精選觀景機位</h2>
+      <button type="button" class="close-btn" data-close-drawer="panel-viewpoints" aria-label="關閉機位面板">×</button>
+    </div>
+    <ul id="viewpoint-list" class="viewpoint-list"></ul>
+  </aside>
+
+  <!-- Collapsible Side Drawer: Quality Tiers (Cinema/Ultra/High/Medium) & Comfort -->
+  <aside id="panel-settings" class="side-drawer" aria-label="畫質與漫遊設定" hidden>
+    <div class="drawer-head">
+      <h2>畫質與操作設定</h2>
+      <button type="button" class="close-btn" data-close-drawer="panel-settings" aria-label="關閉設定面板">×</button>
+    </div>
+
+    <div class="control-block">
+      <p class="block-label">渲染畫質分級</p>
+      <div class="preset-grid" id="quality-preset-grid">
+        <button type="button" class="chip-btn" data-quality="cinema">Cinema</button>
+        <button type="button" class="chip-btn is-active" data-quality="ultra">Ultra</button>
+        <button type="button" class="chip-btn" data-quality="high">High</button>
+        <button type="button" class="chip-btn" data-quality="medium">Medium</button>
+      </div>
+      <p id="quality-desc" class="micro-note">預設即時頂級畫質（1.5x DPR、半解析 N8AO，針對 RTX 2060S+ 平衡）</p>
+    </div>
+
+    <div class="slider-row">
+      <label for="slider-sens">滑鼠靈敏度</label>
+      <output id="val-sens" for="slider-sens">1.0×</output>
+      <input id="slider-sens" type="range" min="0.3" max="2.0" step="0.05" value="1.0">
+    </div>
+    <div class="slider-row">
+      <label for="slider-speed">步行速度倍率</label>
+      <output id="val-speed" for="slider-speed">1.0×</output>
+      <input id="slider-speed" type="range" min="0.5" max="1.8" step="0.05" value="1.0">
+    </div>
+    <div class="slider-row">
+      <label for="slider-fov">探索視角 FOV</label>
+      <output id="val-fov" for="slider-fov">52°</output>
+      <input id="slider-fov" type="range" min="42" max="76" step="1" value="52">
+    </div>
+    <div class="slider-row">
+      <label for="slider-bob">步態微起伏（0 為關閉）</label>
+      <output id="val-bob" for="slider-bob">55%</output>
+      <input id="slider-bob" type="range" min="0" max="1.5" step="0.05" value="0.55">
+    </div>
+    <div class="slider-row">
+      <label for="slider-damp">鏡頭阻尼平滑</label>
+      <output id="val-damp" for="slider-damp">10.5</output>
+      <input id="slider-damp" type="range" min="4" max="18" step="0.5" value="10.5">
+    </div>
+    <div class="slider-row">
+      <label for="slider-volume">環境聲景音量</label>
+      <output id="val-volume" for="slider-volume">65%</output>
+      <input id="slider-volume" type="range" min="0" max="1" step="0.02" value="0.65">
+    </div>
+
+    <div class="toggle-row">
+      <label for="chk-perf-hud">顯示即時效能與顯存資訊</label>
+      <input id="chk-perf-hud" type="checkbox">
+    </div>
+  </aside>
+
+  <!-- Dedicated Pro Photo Mode Drawer -->
+  <aside id="panel-photo" class="side-drawer photo-drawer" aria-label="專業虛擬攝影控制" hidden>
+    <div class="drawer-head">
+      <h2>專業攝影模式</h2>
+      <button type="button" id="btn-exit-photo" class="close-btn" aria-label="離開攝影模式">×</button>
+    </div>
+    <p class="micro-note">WASD 水平飛移 · Q/E 升降 · Shift 加速 · 點擊畫面任一處自動對焦 · H 隱藏介面</p>
+
+    <div class="slider-row">
+      <label for="photo-focal">等效焦距（35mm 全片幅）</label>
+      <output id="val-photo-focal" for="photo-focal">35 mm</output>
+      <input id="photo-focal" type="range" min="14" max="135" step="1" value="35">
+    </div>
+
+    <div class="toggle-row">
+      <label for="photo-dof-toggle">實體光圈景深（DoF）</label>
+      <input id="photo-dof-toggle" type="checkbox" checked>
+    </div>
+
+    <div class="slider-row">
+      <label for="photo-focus">對焦距離（或點擊畫面）</label>
+      <output id="val-photo-focus" for="photo-focus">12.0 m</output>
+      <input id="photo-focus" type="range" min="1.2" max="45" step="0.2" value="12">
+    </div>
+
+    <div class="slider-row">
+      <label for="photo-aperture">模擬光圈</label>
+      <output id="val-photo-aperture" for="photo-aperture">f/2.8</output>
+      <input id="photo-aperture" type="range" min="1.4" max="16" step="0.2" value="2.8">
+    </div>
+
+    <div class="slider-row">
+      <label for="photo-ev">曝光補償 EV</label>
+      <output id="val-photo-ev" for="photo-ev">0.0 EV</output>
+      <input id="photo-ev" type="range" min="-2" max="2" step="0.05" value="0">
+    </div>
+
+    <div class="slider-row">
+      <label for="photo-kelvin">白平衡色溫</label>
+      <output id="val-photo-kelvin" for="photo-kelvin">5600 K</output>
+      <input id="photo-kelvin" type="range" min="2800" max="9000" step="100" value="5600">
+    </div>
+
+    <div class="slider-row">
+      <label for="photo-tint">白平衡色調（綠 ↔ 洋紅）</label>
+      <output id="val-photo-tint" for="photo-tint">0.00</output>
+      <input id="photo-tint" type="range" min="-1" max="1" step="0.05" value="0">
+    </div>
+
+    <div class="slider-row">
+      <label for="photo-roll">鏡頭水平微傾（Roll）</label>
+      <output id="val-photo-roll" for="photo-roll">0°</output>
+      <input id="photo-roll" type="range" min="-35" max="35" step="1" value="0">
+    </div>
+
+    <div class="control-block">
+      <p id="photo-film-label" class="block-label">冬夜底片模擬</p>
+      <div class="preset-grid film-grid" id="photo-film-grid">
+        <button type="button" class="chip-btn is-active" data-film="standard">標準藍調</button>
+        <button type="button" class="chip-btn" data-film="cinestill800t">CineStill 800T</button>
+        <button type="button" class="chip-btn" data-film="portra400">Portra 400</button>
+        <button type="button" class="chip-btn" data-film="classicChrome">Classic Chrome</button>
+        <button type="button" class="chip-btn" data-film="ilfordHp5">Ilford HP5 黑白</button>
+      </div>
+    </div>
+
+    <div class="slider-row">
+      <label for="photo-grain">底片銀鹽顆粒</label>
+      <output id="val-photo-grain" for="photo-grain">0%</output>
+      <input id="photo-grain" type="range" min="0" max="1" step="0.05" value="0">
+    </div>
+
+    <div class="control-block">
+      <label for="photo-aspect" class="block-label">畫面比例與感光元件裁切</label>
+      <div class="inline-select-row">
+        <select id="photo-aspect" class="mini-select">
+          <option value="16:9" selected>16:9 寬螢幕</option>
+          <option value="3:2">3:2 全片幅</option>
+          <option value="4:3">4:3 中片幅</option>
+          <option value="21:9">21:9 電影寬銀幕</option>
+          <option value="1:1">1:1 方形</option>
+          <option value="9:16">9:16 直式海報</option>
+        </select>
+        <select id="photo-grid" class="mini-select" aria-label="構圖輔助線">
+          <option value="none">無格線</option>
+          <option value="thirds" selected>三分線</option>
+          <option value="center">中央十字</option>
+          <option value="golden">黃金比例</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="control-block">
+      <p id="photo-time-label" class="block-label">動態時間流（降雪 / 河水 / 湯煙）</p>
+      <div class="preset-grid three-col" id="photo-time-grid">
+        <button type="button" class="chip-btn is-active" data-timescale="0">凍結 0×</button>
+        <button type="button" class="chip-btn" data-timescale="0.25">極慢 0.25×</button>
+        <button type="button" class="chip-btn" data-timescale="1">即時 1×</button>
+      </div>
+    </div>
+
+    <div class="control-block">
+      <label for="photo-res" class="block-label">無浮水印快門解析度</label>
+      <div class="inline-select-row">
+        <select id="photo-res" class="mini-select">
+          <option value="1920">Full HD (1920px)</option>
+          <option value="2560">QHD (2560px)</option>
+          <option value="3840" selected>4K UHD (3840px)</option>
+        </select>
+        <select id="photo-ss" class="mini-select" aria-label="超採樣與多幀累積">
+          <option value="1" selected>1× + 多幀 AA</option>
+          <option value="2">2× 安全超採樣</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="toggle-row">
+      <label for="photo-postcard-toggle">和風明信片邊框與落款（選用）</label>
+      <input id="photo-postcard-toggle" type="checkbox">
+    </div>
+
+    <div class="drawer-actions">
+      <button type="button" id="btn-photo-shutter" class="primary-btn">快門拍攝並下載 PNG</button>
+      <button type="button" id="btn-photo-hide-ui" class="secondary-btn">純淨預覽（H）</button>
+    </div>
+    <p id="photo-capture-status" class="micro-note"></p>
+  </aside>
+
+  <!-- Hotspot Reading Card -->
+  <article id="hotspot-card" class="hotspot-card" hidden aria-live="polite">
+    <div class="drawer-head">
+      <div>
+        <span id="hotspot-jp" class="hotspot-jp" lang="ja"></span>
+        <h3 id="hotspot-title"></h3>
+      </div>
+      <button type="button" id="btn-close-hotspot" class="close-btn" aria-label="關閉文化介紹">×</button>
+    </div>
+    <p id="hotspot-summary"></p>
+  </article>
+
+  <!-- WebGL Context Lost Recovery Banner -->
+  <div id="context-lost-banner" class="context-lost-banner" role="alert" hidden>
+    <p id="context-lost-title" class="context-lost-title">WebGL 描画コンテキストが一時停止しました</p>
+    <p id="context-lost-msg" class="context-lost-msg">GPU 復帰を待機しています。戻らない場合は再読み込みしてください。</p>
+    <button type="button" id="btn-reload-page" class="primary-btn">再読み込み</button>
+  </div>
+
+  <!-- Floating UI Restore Pill (Only shown when user hides UI via H) -->
+  <button type="button" id="btn-restore-ui" class="restore-ui-pill" hidden>顯示介面（H）</button>
+
+  <!-- Centralized Polite Screen-Reader Announcer -->
+  <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
