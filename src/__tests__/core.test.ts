@@ -14,6 +14,7 @@ import {
   DEFAULT_QUALITY_TIER,
   detectInitialQualityTier,
   detectIsTouchDevice,
+  isPhotoModeSupported,
   QUALITY_PRESETS,
 } from '../config/qualityPresets';
 import { LIGHTING_PRESETS, DEFAULT_LIGHTING_PRESET } from '../config/lightingPresets';
@@ -24,6 +25,7 @@ import { LightingRig } from '../engine/LightingRig';
 import { type FilmProfileId } from '../engine/PostProcessPipeline';
 import { BGM_TRACKS, SoundscapeEngine } from '../audio/SoundscapeEngine';
 import { CollisionWorld } from '../controls/CollisionWorld';
+import { DEFAULT_EXPLORATION_SETTINGS } from '../controls/ExplorationController';
 import { createSharedMaterialUniforms, MAX_SHADER_LAMPS } from '../shaders/MaterialEnhancers';
 import { type SceneManifestLight } from '../engine/AssetLoader';
 
@@ -251,7 +253,11 @@ describe('Blender Scene Manifest & Asset Integrity', () => {
 
     expect(LOCALE_BUNDLES.ja.touchHint).toBeTruthy();
     expect(LOCALE_BUNDLES['zh-Hant'].touchHint).toBeTruthy();
-    expect(LOCALE_BUNDLES.ja.touchPhotoNote).toBeTruthy();
-    expect(LOCALE_BUNDLES['zh-Hant'].touchPhotoNote).toBeTruthy();
+
+    expect(isPhotoModeSupported({ coarsePointer: false, maxTouchPoints: 0, viewportWidth: 1440 })).toBe(true);
+    expect(isPhotoModeSupported({ coarsePointer: true, maxTouchPoints: 5, viewportWidth: 390 })).toBe(false);
+    expect(isPhotoModeSupported({ coarsePointer: true, maxTouchPoints: 5, viewportWidth: 844 })).toBe(false);
+    expect(isPhotoModeSupported({ coarsePointer: false, maxTouchPoints: 0, viewportWidth: 768 })).toBe(false);
+    expect(DEFAULT_EXPLORATION_SETTINGS.moveSpeedMultiplier).toBe(1.8);
   });
 });

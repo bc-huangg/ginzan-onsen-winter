@@ -69,14 +69,8 @@ export class PhotoModeController {
   private pitch = 0;
   private velocity = new THREE.Vector3();
   private keys = new Set<string>();
-  private virtualForward = 0;
-  private virtualRight = 0;
-  private virtualUp = 0;
   private isDragging = false;
   private dragMoved = false;
-  private lookTouchId: number | null = null;
-  private pinchStartDist = 0;
-  private pinchStartFocal = 35;
   private lastX = 0;
   private lastY = 0;
 
@@ -122,12 +116,7 @@ export class PhotoModeController {
     this.state.active = false;
     this.state.uiHidden = false;
     this.keys.clear();
-    this.virtualForward = 0;
-    this.virtualRight = 0;
-    this.virtualUp = 0;
     this.isDragging = false;
-    this.lookTouchId = null;
-    this.pinchStartDist = 0;
 
     this.camera.position.copy(this.savedPos);
     this.camera.quaternion.copy(this.savedQuat);
@@ -136,15 +125,6 @@ export class PhotoModeController {
     this.onStateChange?.(this.state);
 
     return { position: this.savedPos.clone(), quaternion: this.savedQuat.clone(), fov: this.savedFov };
-  }
-
-  public setVirtualMove(forward: number, right: number): void {
-    this.virtualForward = THREE.MathUtils.clamp(forward, -1, 1);
-    this.virtualRight = THREE.MathUtils.clamp(right, -1, 1);
-  }
-
-  public setVirtualVertical(up: number): void {
-    this.virtualUp = THREE.MathUtils.clamp(up, -1, 1);
   }
 
   public syncFromCamera(): void {
@@ -204,14 +184,6 @@ export class PhotoModeController {
     if (this.keys.has('KeyE')) move.y += 1;
     if (this.keys.has('KeyQ')) move.y -= 1;
 
-    if (Math.hypot(this.virtualForward, this.virtualRight) > 0.08) {
-      move.addScaledVector(forward, this.virtualForward);
-      move.addScaledVector(right, this.virtualRight);
-    }
-    if (Math.abs(this.virtualUp) > 0.05) {
-      move.y += this.virtualUp * 0.85;
-    }
-
     if (move.lengthSq() > 0.0001) move.normalize().multiplyScalar(speed);
 
     const blend = 1 - Math.exp(-9.0 * safeDt);
@@ -262,10 +234,6 @@ export class PhotoModeController {
     this.domElement.addEventListener('mousedown', this.handleMouseDown);
     window.addEventListener('mousemove', this.handleMouseMove);
     window.addEventListener('mouseup', this.handleMouseUp);
-    this.domElement.addEventListener('touchstart', this.handleTouchStart, { passive: true });
-    this.domElement.addEventListener('touchmove', this.handleTouchMove, { passive: false });
-    this.domElement.addEventListener('touchend', this.handleTouchEnd);
-    this.domElement.addEventListener('touchcancel', this.handleTouchCancel);
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -280,12 +248,7 @@ export class PhotoModeController {
 
   private handleBlur = (): void => {
     this.keys.clear();
-    this.virtualForward = 0;
-    this.virtualRight = 0;
-    this.virtualUp = 0;
     this.isDragging = false;
-    this.lookTouchId = null;
-    this.pinchStartDist = 0;
   };
 
   private handleMouseDown = (e: MouseEvent): void => {
@@ -316,91 +279,6 @@ export class PhotoModeController {
     }
   };
 
-  private handleTouchStart = (e: TouchEvent): void => {
-    if (!this.state.active) return;
-    if (e.touches.length === 2) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      this.pinchStartDist = Math.max(12, Math.hypot(dx, dy));
-      this.pinchStartFocal = this.state.focalLengthMm;
-      this.dragMoved = true;
-      this.isDragging = false;
-      this.lookTouchId = null;
-      return;
-    }
-    if (this.lookTouchId !== null) return;
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
-      if (t.target === this.domElement) {
-        this.lookTouchId = t.identifier;
-        this.isDragging = true;
-        this.dragMoved = false;
-        this.lastX = t.clientX;
-        this.lastY = t.clientY;
-        break;
-      }
-    }
-  };
-
-  private handleTouchMove = (e: TouchEvent): void => {
-    if (!this.state.active) return;
-    if (e.touches.length === 2 && this.pinchStartDist > 0) {
-      e.preventDefault();
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const ratio = Math.max(12, Math.hypot(dx, dy)) / this.pinchStartDist;
-      const nextFocal = Math.round(THREE.MathUtils.clamp(this.pinchStartFocal * ratio, 14, 135));
-      if (nextFocal !== this.state.focalLengthMm) {
-        this.state.focalLengthMm = nextFocal;
-        this.applyCameraOptics();
-        this.onStateChange?.(this.state);
-      }
-      return;
-    }
-    if (!this.isDragging || this.lookTouchId === null) return;
-    let t: Touch | null = null;
-    for (let i = 0; i < e.touches.length; i++) {
-      if (e.touches[i].identifier === this.lookTouchId) {
-        t = e.touches[i];
-        break;
-      }
-    }
-    if (!t) return;
-    e.preventDefault();
-    const dx = t.clientX - this.lastX;
-    const dy = t.clientY - this.lastY;
-    if (Math.hypot(dx, dy) > 4) this.dragMoved = true;
-    this.lastX = t.clientX;
-    this.lastY = t.clientY;
-    this.yaw -= dx * 0.0028;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0028, -Math.PI * 0.46, Math.PI * 0.46);
-  };
-
-  private handleTouchEnd = (e: TouchEvent): void => {
-    if (!this.state.active) return;
-    if (e.touches.length < 2) {
-      this.pinchStartDist = 0;
-    }
-    if (this.lookTouchId === null) return;
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
-      if (t.identifier === this.lookTouchId) {
-        this.lookTouchId = null;
-        this.isDragging = false;
-        if (!this.dragMoved && t.target === this.domElement) {
-          this.focusAtClientPoint(t.clientX, t.clientY);
-        }
-        break;
-      }
-    }
-  };
-
-  private handleTouchCancel = (): void => {
-    this.isDragging = false;
-    this.lookTouchId = null;
-    this.pinchStartDist = 0;
-  };
-
   public dispose(): void {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
@@ -408,9 +286,5 @@ export class PhotoModeController {
     this.domElement.removeEventListener('mousedown', this.handleMouseDown);
     window.removeEventListener('mousemove', this.handleMouseMove);
     window.removeEventListener('mouseup', this.handleMouseUp);
-    this.domElement.removeEventListener('touchstart', this.handleTouchStart);
-    this.domElement.removeEventListener('touchmove', this.handleTouchMove);
-    this.domElement.removeEventListener('touchend', this.handleTouchEnd);
-    this.domElement.removeEventListener('touchcancel', this.handleTouchCancel);
   }
 }

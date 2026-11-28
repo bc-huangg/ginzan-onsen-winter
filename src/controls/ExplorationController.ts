@@ -4,7 +4,7 @@ import { CollisionWorld } from './CollisionWorld';
 
 export interface ExplorationSettings {
   mouseSensitivity: number; // 0.3 .. 2.0 (default 1.0)
-  moveSpeedMultiplier: number; // 0.5 .. 1.8 (default 1.0)
+  moveSpeedMultiplier: number; // 0.5 .. 2.5 (default 1.8)
   fov: number; // 42 .. 78 (default 52)
   headBobIntensity: number; // 0.0 .. 1.5 (default 0.55; 0 = off)
   cameraDamping: number; // 4.0 .. 18.0 (default 10.5)
@@ -12,7 +12,7 @@ export interface ExplorationSettings {
 
 export const DEFAULT_EXPLORATION_SETTINGS: ExplorationSettings = {
   mouseSensitivity: 1.0,
-  moveSpeedMultiplier: 1.0,
+  moveSpeedMultiplier: 1.8,
   fov: 52,
   headBobIntensity: 0.55,
   cameraDamping: 10.5,

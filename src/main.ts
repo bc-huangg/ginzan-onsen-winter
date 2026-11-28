@@ -3,6 +3,7 @@ import {
   computeResponsiveExploreFov,
   detectInitialQualityTier,
   detectIsTouchDevice,
+  isPhotoModeSupported,
   QUALITY_PRESETS,
   type QualityTier,
 } from './config/qualityPresets';
@@ -67,6 +68,7 @@ declare global {
       getFeetPos: () => [number, number, number];
       setTouchOverride: (isTouch: boolean) => void;
       setVirtualMove: (forward: number, right: number) => void;
+      getWalkSpeed: () => number;
       getAudioState: () => { muted: boolean; track: BgmTrackId; volume: number };
       selectBgmTrack: (id: BgmTrackId) => Promise<void>;
     };
@@ -91,7 +93,7 @@ async function bootstrap(): Promise<void> {
   renderer.info.autoReset = false; // Manually reset once per frame to measure true total Draw Calls & Triangles!
 
   const scene = new THREE.Scene();
-  const isTouchDevice = detectIsTouchDevice();
+  let isTouchDevice = detectIsTouchDevice();
   let currentQuality: QualityTier = detectInitialQualityTier();
   let currentLighting: LightingPresetId = DEFAULT_LIGHTING_PRESET;
   let mode: ExperienceMode = 'explore';
@@ -178,10 +180,7 @@ async function bootstrap(): Promise<void> {
   );
   const tour = new CinematicTourController(camera, manifest.tourNodes);
   const photoMode = new PhotoModeController(camera, canvas, scene);
-  if (isTouchDevice) {
-    // Keep high-res capture safely within mobile WebGL canvas memory limits by default
-    photoMode.state.captureResolution = 1920;
-  }
+  const canUsePhotoMode = () => isPhotoModeSupported({ isTouch: isTouchDevice, viewportWidth: window.innerWidth });
 
   let ui: UIController;
   let isCapturingPhoto = false;
@@ -261,6 +260,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const switchMode = (nextMode: ExperienceMode) => {
+    if (nextMode === 'photo' && !canUsePhotoMode()) return;
     if (nextMode === mode) return;
     const prev = mode;
     if (prev === 'photo') {
@@ -273,8 +273,6 @@ async function bootstrap(): Promise<void> {
     mode = nextMode;
     exploration.exitPointerLock();
     exploration.setVirtualMove(0, 0);
-    photoMode.setVirtualMove(0, 0);
-    photoMode.setVirtualVertical(0);
 
     if (mode === 'explore') {
       exploration.enabled = true;
@@ -502,19 +500,10 @@ async function bootstrap(): Promise<void> {
         photoMode.state.uiHidden = hidden;
       },
       onVirtualMove: (forward, right) => {
-        if (mode === 'photo') {
-          photoMode.setVirtualMove(forward, right);
-        } else {
-          if (mode === 'tour' && Math.hypot(forward, right) > 0.08) {
-            switchMode('explore');
-          }
-          exploration.setVirtualMove(forward, right);
+        if (mode === 'tour' && Math.hypot(forward, right) > 0.08) {
+          switchMode('explore');
         }
-      },
-      onVirtualVertical: (up) => {
-        if (mode === 'photo') {
-          photoMode.setVirtualVertical(up);
-        }
+        exploration.setVirtualMove(forward, right);
       },
     },
     manifest.viewpoints
@@ -560,6 +549,9 @@ async function bootstrap(): Promise<void> {
 
   const handleViewportResize = () => {
     if (isCapturingPhoto) return;
+    if (mode === 'photo' && !canUsePhotoMode()) {
+      switchMode('explore');
+    }
     camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
     if (mode === 'explore' && !tour.isTransitioning()) {
       camera.fov = computeResponsiveExploreFov(exploration.settings.fov, camera.aspect);
@@ -728,10 +720,17 @@ async function bootstrap(): Promise<void> {
       const f = exploration.getFeetPosition();
       return [Number(f.x.toFixed(2)), Number(f.y.toFixed(2)), Number(f.z.toFixed(2))];
     },
-    setTouchOverride: (touch) => ui.setTouchDeviceOverride(touch),
+    setTouchOverride: (touch) => {
+      isTouchDevice = touch;
+      ui.setTouchDeviceOverride(touch);
+      if (mode === 'photo' && !canUsePhotoMode()) {
+        switchMode('explore');
+      }
+    },
     setVirtualMove: (forward, right) => {
       exploration.setVirtualMove(forward, right);
     },
+    getWalkSpeed: () => exploration.settings.moveSpeedMultiplier,
     getAudioState: () => ({
       muted: soundscape.isMuted(),
       track: soundscape.getTrack(),

@@ -800,7 +800,8 @@ body.ui-hidden.qa-clean-capture .photo-frame-overlay {
   .mobile-move-pad {
     display: flex;
   }
-  #btn-pointer-lock {
+  #btn-pointer-lock,
+  #btn-mode-photo {
     display: none;
   }
 }
@@ -809,7 +810,8 @@ body.is-touch-device .mobile-move-pad {
   display: flex;
 }
 
-body.is-touch-device #btn-pointer-lock {
+body.is-touch-device #btn-pointer-lock,
+body.is-touch-device #btn-mode-photo {
   display: none;
 }
 
@@ -859,35 +861,6 @@ body.ui-hidden .mobile-move-pad * {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   pointer-events: none;
   transform: translate(0px, 0px);
-}
-
-.photo-elev-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  pointer-events: auto;
-}
-
-.photo-elev-controls[hidden] {
-  display: none;
-}
-
-.elev-btn {
-  min-inline-size: 44px;
-  min-block-size: 44px;
-  border-radius: 10px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-glass);
-  color: var(--text-primary);
-  font-size: 15px;
-  cursor: pointer;
-  touch-action: none;
-  backdrop-filter: blur(10px);
-}
-
-.elev-btn:active {
-  border-color: var(--border-active);
-  background: var(--accent-amber-soft);
 }
 
 .restore-ui-pill {
@@ -957,7 +930,8 @@ body.ui-hidden .mobile-move-pad * {
     font-size: 12px;
   }
 
-  body.is-touch-device #btn-reset-spawn {
+  body.is-touch-device #btn-reset-spawn,
+  #btn-mode-photo {
     display: none;
   }
 

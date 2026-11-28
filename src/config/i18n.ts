@@ -37,7 +37,6 @@ export interface LocaleBundle {
   photoRendering: string;
   photoFailed: string;
   touchHint: string;
-  touchPhotoNote: string;
   localeToggleLabel: string;
   postcardTitle: string;
   postcardSubtitle: string;
@@ -75,8 +74,7 @@ export const LOCALE_BUNDLES: Record<UiLocale, LocaleBundle> = {
     loadingReady: '準備完了',
     photoRendering: '多フレームAAで高精細画像を現像中…',
     photoFailed: '撮影に失敗しました。解像度を下げてお試しください。',
-    touchHint: '左スティックで移動 · 右側ドラッグで周囲見渡し · 2本指ピンチで写真ズーム',
-    touchPhotoNote: '左スティックで移動 · ▲▼で高さ調整 · 画面タップでAF · 2本指ピンチで焦点距離',
+    touchHint: '左スティックで移動 · 右側ドラッグで周囲見渡し',
     localeToggleLabel: '繁中',
     postcardTitle: '銀山温泉',
     postcardSubtitle: '山形・冬夜散策',
@@ -247,8 +245,7 @@ export const LOCALE_BUNDLES: Record<UiLocale, LocaleBundle> = {
     loadingReady: '就緒',
     photoRendering: '正在以多幀抗鋸齒渲染高畫質影像…',
     photoFailed: '拍攝失敗，請嘗試降低解析度。',
-    touchHint: '左下搖桿漫步 · 右側滑動環顧四周 · 攝影模式支援雙指縮放與點擊對焦',
-    touchPhotoNote: '左下搖桿移動 · ▲▼ 升降高度 · 點擊畫面自動對焦 · 雙指縮放焦距',
+    touchHint: '左下搖桿漫步 · 右側滑動環顧四周',
     localeToggleLabel: '日本語',
     postcardTitle: '銀山溫泉',
     postcardSubtitle: '山形・冬夜巡禮',

@@ -154,6 +154,19 @@ export function detectInitialQualityTier(
 }
 
 /**
+ * Photo Mode targets desktop screens; hide and disable it on touch/mobile viewports
+ * so narrow screens stay focused on exploration and cinematic tour.
+ */
+export function isPhotoModeSupported(
+  env?: DeviceCapabilitySample & { isTouch?: boolean }
+): boolean {
+  const win = typeof window !== 'undefined' ? window : undefined;
+  const isTouch = env?.isTouch ?? detectIsTouchDevice(env);
+  const viewportWidth = env?.viewportWidth ?? (win?.innerWidth ?? 1440);
+  return !isTouch && viewportWidth > 768;
+}
+
+/**
  * Widens vertical FOV gracefully on portrait screens so narrow phones keep both
  * riverside ryokan facades and bridges framed without pinching the street.
  */

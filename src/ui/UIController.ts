@@ -28,7 +28,6 @@ export interface UIHooks {
   onCapturePhoto: () => Promise<void>;
   onToggleUiHidden: (hidden: boolean) => void;
   onVirtualMove: (forward: number, right: number) => void;
-  onVirtualVertical: (up: number) => void;
 }
 
 /**
@@ -126,8 +125,6 @@ export class UIController {
     if (this.isTouchDevice) {
       const hintSpan = document.querySelector('#hint-toast span');
       if (hintSpan) hintSpan.textContent = b.touchHint;
-      const photoNote = document.querySelector('#panel-photo > .micro-note');
-      if (photoNote) photoNote.textContent = b.touchPhotoNote;
     }
   }
 
@@ -248,10 +245,8 @@ export class UIController {
     this.el('tour-bar').hidden = mode !== 'tour';
     this.el('panel-photo').hidden = mode !== 'photo';
     this.el('photo-frame-overlay').hidden = mode !== 'photo';
-    this.el('photo-elev-controls').hidden = !this.isTouchDevice || mode !== 'photo';
 
     this.hooks.onVirtualMove(0, 0);
-    this.hooks.onVirtualVertical(0);
 
     if (mode === 'photo') {
       this.closeAllStandardDrawers();
@@ -262,8 +257,6 @@ export class UIController {
     this.isTouchDevice = isTouch;
     document.body.classList.toggle('is-touch-device', isTouch);
     this.applyLocale(this.locale);
-    const mode = (document.body.dataset.mode as 'explore' | 'tour' | 'photo') || 'explore';
-    this.el('photo-elev-controls').hidden = !this.isTouchDevice || mode !== 'photo';
   }
 
   public setTourReadout(index: number, total: number, paused: boolean): void {
@@ -791,20 +784,5 @@ export class UIController {
       if (this.joystickPointerId !== e.pointerId) return;
       resetStick();
     });
-
-    const bindElevHold = (id: string, dir: number) => {
-      const btn = this.el(id);
-      const release = () => this.hooks.onVirtualVertical(0);
-      btn.addEventListener('pointerdown', (e: PointerEvent) => {
-        e.stopPropagation();
-        e.preventDefault();
-        this.hooks.onVirtualVertical(dir);
-      });
-      btn.addEventListener('pointerup', release);
-      btn.addEventListener('pointercancel', release);
-      btn.addEventListener('pointerleave', release);
-    };
-    bindElevHold('btn-photo-up', 1);
-    bindElevHold('btn-photo-down', -1);
   }
 }
